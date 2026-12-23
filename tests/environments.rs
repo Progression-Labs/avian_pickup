@@ -258,6 +258,39 @@ fn a_named_prop_is_held_at_its_pose_and_released() {
     );
 }
 
+/// A held prop that is despawned is out of the hand at once: nothing was dropped, and the hand is
+/// free for the next.
+#[test]
+fn a_held_prop_that_is_despawned_leaves_the_hand_empty() {
+    let mut app = app();
+    let env = environment(&mut app, far_turned());
+    let hand = actor(&mut app, env, Vec3::new(0.0, 1.0, 0.0));
+    let first = crate_at(&mut app, env, Vec3::new(0.3, 0.6, -1.0));
+    let second = crate_at(&mut app, env, Vec3::new(-0.5, 0.6, -1.0));
+    for prop in [first, second] {
+        let pose = Transform::from_xyz(0.1, -0.2, -0.6);
+        app.world_mut().entity_mut(prop).insert(HoldPose(pose));
+    }
+    step(&mut app, 5);
+    let hold = |app: &mut App, prop| {
+        app.world_mut()
+            .commands()
+            .entity(hand)
+            .queue(HoldProp(prop));
+    };
+    hold(&mut app, first);
+    step(&mut app, 30);
+    assert_eq!(state(&app, hand), AvianPickupActorState::Holding(first));
+
+    app.world_mut().despawn(first);
+    app.world_mut().flush();
+    assert_eq!(state(&app, hand), AvianPickupActorState::Idle);
+    hold(&mut app, second);
+    step(&mut app, 30);
+    assert_eq!(state(&app, hand), AvianPickupActorState::Holding(second));
+    assert!(app.world().resource::<Dropped>().0.is_empty());
+}
+
 /// Let go of one prop and told to hold another in the same breath, an actor does both: the first
 /// is dropped (once, at its own mass), the second held.
 #[test]

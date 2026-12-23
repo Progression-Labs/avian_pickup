@@ -1,7 +1,22 @@
 use crate::{prelude::*, verb::Holding};
 
 pub(super) fn plugin(app: &mut App) {
-    app.add_observer(on_remove_holding);
+    app.add_observer(on_remove_holding)
+        .add_observer(on_held_prop_despawned);
+}
+
+/// A held prop that is despawned is not dropped: the hand is empty, and may take another at once.
+fn on_held_prop_despawned(
+    trigger: On<Despawn<HeldProp>>,
+    mut commands: Commands,
+    mut q_actor: Query<(Entity, &Holding, &mut AvianPickupActorState)>,
+) {
+    for (actor, holding, mut state) in &mut q_actor {
+        if holding.0 == trigger.entity {
+            *state = AvianPickupActorState::Idle;
+            commands.entity(actor).try_remove::<Holding>();
+        }
+    }
 }
 
 fn on_remove_holding(
@@ -14,6 +29,10 @@ fn on_remove_holding(
     // one.
     let holding = q_actor.get(trigger.entity).unwrap();
     let prop = holding.0;
+    if commands.get_entity(prop).is_err() {
+        // Despawned: nothing of it to put back.
+        return;
+    }
     let Ok((entity, non_pickup_mass, has_held_marker)) = q_prop.get_mut(prop) else {
         error!("Prop entity was deleted or in an invalid state. Ignoring.");
         return;

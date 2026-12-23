@@ -12,7 +12,7 @@ pub(super) fn plugin(_app: &mut App) {}
 
 pub(super) mod prelude {
     pub use super::{
-        HeldProp, HoldPose, PickupMassOverride, PitchRangeOverride,
+        HeldProp, HoldAtOnce, HoldPose, PickupMassOverride, PitchRangeOverride,
         PreferredPickupDistanceOverride, PreferredPickupRotation, ThrownAngularSpeedOverride,
         ThrownLinearSpeedOverride,
     };
@@ -52,7 +52,21 @@ pub(crate) struct PrePickupRotation(pub Quat);
     derive(serde::Serialize, serde::Deserialize),
     reflect(Serialize, Deserialize)
 )]
+#[require(HoldAtOnce)]
 pub struct HoldPose(pub Transform);
+
+/// Set on a prop held at a [`HoldPose`] to have it there, at rest, in the next physics step
+/// instead of being driven there through what lies between: for an actor that was put somewhere
+/// else (a teleport). It is held as short of an obstacle as ever, never put inside one. The step
+/// that does it sets it back to `false`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Component, Default, Reflect)]
+#[reflect(Debug, Component, PartialEq, Default)]
+#[cfg_attr(
+    feature = "serialize",
+    derive(serde::Serialize, serde::Deserialize),
+    reflect(Serialize, Deserialize)
+)]
+pub struct HoldAtOnce(pub bool);
 
 /// Insert this on a prop to override
 /// [`AvianPickupActorHoldConfig::pitch_range`](crate::prelude::AvianPickupActorHoldConfig::pitch_range).

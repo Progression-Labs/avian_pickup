@@ -8,7 +8,44 @@ use crate::{
 };
 
 pub(super) fn plugin(app: &mut App) {
-    app.add_systems(PhysicsSchedule, set_targets.in_set(HoldSystem::SetTargets));
+    app.add_systems(
+        PhysicsSchedule,
+        (set_targets, hold_at_once)
+            .chain()
+            .in_set(HoldSystem::SetTargets),
+    );
+}
+
+/// Puts a prop that asks for it ([`HoldAtOnce`]) where it is held, at rest.
+fn hold_at_once(
+    mut q_actor: Query<(&ShadowParams, &Holding, &mut HoldError)>,
+    mut q_prop: Query<
+        (
+            &mut HoldAtOnce,
+            &mut Position,
+            &mut Rotation,
+            &mut LinearVelocity,
+            &mut AngularVelocity,
+        ),
+        With<HoldPose>,
+    >,
+) {
+    for (shadow, holding, mut hold_error) in &mut q_actor {
+        let Ok((mut at_once, mut position, mut rotation, mut linear, mut angular)) =
+            q_prop.get_mut(holding.0)
+        else {
+            continue;
+        };
+        if !at_once.0 {
+            continue;
+        }
+        at_once.0 = false;
+        position.0 = shadow.target_position;
+        rotation.0 = shadow.target_rotation;
+        linear.0 = Vec3::ZERO;
+        angular.0 = Vec3::ZERO;
+        hold_error.reset();
+    }
 }
 
 /// CGrabController::UpdateObject

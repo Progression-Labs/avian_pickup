@@ -380,6 +380,58 @@ fn a_hold_pose_with_no_room_ahead_is_held_beside_the_actor() {
     }
 }
 
+/// An actor put somewhere else has the prop with it at once, through whatever stands between;
+/// and right before a wall, short of the wall and never in it.
+#[test]
+fn a_prop_held_at_once_is_with_its_actor_and_never_in_a_wall() {
+    let mut app = app();
+    let env = environment(&mut app, far_turned());
+    let hand = actor(&mut app, env, Vec3::new(0.0, 1.0, 0.0));
+    let prop = app
+        .world_mut()
+        .spawn((
+            RigidBody::Dynamic,
+            Collider::cuboid(0.1, 0.1, 0.3),
+            HoldPose(Transform::from_xyz(0.2, 0.0, -0.5)),
+            Transform::from_xyz(0.2, 1.0, -0.5),
+            ChildOf(env),
+        ))
+        .id();
+    // Faces at z = -4 and -4.06.
+    app.world_mut().spawn((
+        RigidBody::Static,
+        Collider::cuboid(6.0, 6.0, 0.06),
+        Transform::from_xyz(0.0, 1.0, -4.03),
+        ChildOf(env),
+    ));
+    step(&mut app, 5);
+    app.world_mut()
+        .commands()
+        .entity(hand)
+        .queue(HoldProp(prop));
+    step(&mut app, 60);
+    // In the open, before the wall (the pose is in the middle of it), and past it.
+    for (z, held) in [(4.0, 3.5), (-3.53, -3.85), (-6.0, -6.5)] {
+        app.world_mut()
+            .get_mut::<Transform>(hand)
+            .unwrap()
+            .translation
+            .z = z;
+        app.world_mut().get_mut::<HoldAtOnce>(prop).unwrap().0 = true;
+        step(&mut app, 2);
+        for _ in 0..90 {
+            let at = position(&app, prop);
+            assert!(
+                at.distance(Vec3::new(0.2, 1.0, held)) < 0.03,
+                "the actor at {z}: held at {at}"
+            );
+            step(&mut app, 1);
+        }
+        assert_eq!(state(&app, hand), AvianPickupActorState::Holding(prop));
+        assert!(!app.world().get::<HoldAtOnce>(prop).unwrap().0);
+    }
+}
+
 /// A prop let go of weighs what it weighed before it was taken, not the pickup's 1 kg.
 #[test]
 fn a_released_prop_has_its_own_mass_again() {

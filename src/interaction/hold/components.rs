@@ -11,6 +11,8 @@ pub(crate) struct ShadowParams {
     pub(crate) target_rotation: Quat,
     pub(crate) max_angular: f32,
     pub(crate) max_speed: f32,
+    /// Put the prop at the target this step instead of driving it there
+    pub(crate) place: bool,
 }
 
 impl Default for ShadowParams {
@@ -21,6 +23,7 @@ impl Default for ShadowParams {
             // the following two are tuned by hand
             max_angular: TAU * 2.0,
             max_speed: 10.0,
+            place: false,
         }
     }
 }
@@ -33,6 +36,8 @@ pub(crate) struct HoldError {
     pub(crate) error_time: f32,
     /// The distance between the object and the target position
     pub(crate) error: f32,
+    /// The hold began since the last step
+    pub(crate) began: bool,
 }
 
 impl HoldError {
@@ -47,6 +52,7 @@ impl Default for HoldError {
             // 1 second until error starts accumulating
             error_time: -1.0,
             error: 0.0,
+            began: true,
         }
     }
 }

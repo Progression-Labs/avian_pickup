@@ -380,6 +380,61 @@ fn a_hold_pose_with_no_room_ahead_is_held_beside_the_actor() {
     }
 }
 
+/// A prop hanging flat on a thin wall is held on the actor's side of it, not swung through it on
+/// its way round to its pose.
+#[test]
+fn a_prop_taken_off_a_thin_wall_stays_on_the_actors_side() {
+    let mut app = app();
+    let env = environment(&mut app, far_turned());
+    let hand = actor(&mut app, env, Vec3::new(0.0, 1.0, 0.0));
+    // A sheet with no inside, as a baked mesh is, its face at z = -0.3.
+    let corner = |x: f32, y: f32| Vec3::new(x, y, 0.0);
+    app.world_mut().spawn((
+        RigidBody::Static,
+        Collider::trimesh(
+            vec![
+                corner(-3.0, -3.0),
+                corner(3.0, -3.0),
+                corner(3.0, 3.0),
+                corner(-3.0, 3.0),
+            ],
+            vec![[0, 1, 2], [0, 2, 3]],
+        ),
+        Transform::from_xyz(0.0, 1.0, -0.3),
+        ChildOf(env),
+    ));
+    // Its origin is at its top end and it hangs down from there; held, it points ahead and up, so on its way
+    // round it sweeps the wall.
+    let prop = app
+        .world_mut()
+        .spawn((
+            RigidBody::Dynamic,
+            Collider::compound(vec![(
+                Vec3::NEG_Y * 0.08,
+                Quat::IDENTITY,
+                Collider::cuboid(0.08, 0.2, 0.02),
+            )]),
+            HoldPose(
+                Transform::from_xyz(0.3, -0.2, -0.5).with_rotation(Quat::from_rotation_x(2.17)),
+            ),
+            GravityScale(0.0),
+            Transform::from_xyz(0.0, 1.0, -0.28),
+            ChildOf(env),
+        ))
+        .id();
+    step(&mut app, 5);
+    app.world_mut()
+        .commands()
+        .entity(hand)
+        .queue(HoldProp(prop));
+    for n in 0..90 {
+        step(&mut app, 1);
+        let at = position(&app, prop);
+        assert!(at.z > -0.3, "through the wall after {n} frames, at {at}");
+    }
+    assert_eq!(state(&app, hand), AvianPickupActorState::Holding(prop));
+}
+
 /// A prop let go of weighs what it weighed before it was taken, not the pickup's 1 kg.
 #[test]
 fn a_released_prop_has_its_own_mass_again() {

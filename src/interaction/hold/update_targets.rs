@@ -19,7 +19,7 @@ fn set_targets(
     mut q_actor: Query<(
         Entity,
         &AvianPickupActor,
-        &HoldError,
+        &mut HoldError,
         &mut ShadowParams,
         &Holding,
     )>,
@@ -38,7 +38,7 @@ fn set_targets(
     q_collider: Query<(&Position, &Rotation, &Collider, Option<&CollisionLayers>)>,
 ) {
     let max_error = 0.3048; // 12 inches in the source engine
-    for (actor, config, hold_error, mut shadow, holding) in q_actor.iter_mut() {
+    for (actor, config, mut hold_error, mut shadow, holding) in q_actor.iter_mut() {
         let prop = holding.0;
         if hold_error.error > max_error {
             commands
@@ -101,7 +101,12 @@ fn set_targets(
             error!("Held prop does not have a collider in its hierarchy. Ignoring.");
             continue;
         };
+        let began = std::mem::take(&mut hold_error.began);
         if let Some(HoldPose(pose)) = hold_pose {
+            // Taken off a wall it hung on, a prop turned and moved to its pose by its velocity
+            // swings through that wall and is wedged in it. The way to the pose was found clear
+            // from the actor, so that is where the hold starts.
+            shadow.place = began;
             // A pose of the prop's own in the actor's frame: there, unless something stands
             // between the actor and that place. The way out is to the side first and then
             // ahead, so a prop with no room ahead (an actor right up against a wall) is drawn

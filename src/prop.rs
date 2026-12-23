@@ -40,7 +40,7 @@ pub(crate) struct PrePickupRotation(pub Quat);
 
 /// Insert this on a prop to hold it at a pose of its own in the actor's frame, as a hand holds
 /// a thing by its grip, instead of at a distance ahead of the actor: while held, the prop's
-/// origin is driven to `actor * pose`, rotation and all (no pitch clamp, no preferred distance;
+/// origin is put at, and then driven to, `actor * pose`, rotation and all (no pitch clamp, no preferred distance;
 /// [`PreferredPickupRotation`] is not consulted).\
 /// An obstacle (the actor's `obstacle_filter`) between the actor and that place holds the prop
 /// short of it, on the actor's side: short of the pose's own side when something stands there, and

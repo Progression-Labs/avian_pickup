@@ -18,10 +18,10 @@ fn set_velocities(
     mut q_prop: Query<(
         &mut LinearVelocity,
         &mut AngularVelocity,
-        &Position,
-        &Rotation,
+        &mut Position,
+        &mut Rotation,
     )>,
-    mut q_actor: Query<(&ShadowParams, &Holding, &AvianPickupActor)>,
+    mut q_actor: Query<(&mut ShadowParams, &Holding, &AvianPickupActor)>,
 ) {
     // Valve uses CGrabController::Simulate, which does *a lot* of stuff,
     // but from testing, it seems like this does the job pretty much identically,
@@ -29,13 +29,19 @@ fn set_velocities(
     // check out the commit aa51b2bc4dbc52049476135ba146b3ba143b681a
     let dt = time.delta_secs();
     let inv_dt = dt.recip();
-    for (shadow, holding, actor) in q_actor.iter_mut() {
+    for (mut shadow, holding, actor) in q_actor.iter_mut() {
         let prop = holding.0;
-        let Ok((mut velocity, mut angvel, prop_position, prop_rotation)) = q_prop.get_mut(prop)
+        let Ok((mut velocity, mut angvel, mut prop_position, mut prop_rotation)) =
+            q_prop.get_mut(prop)
         else {
             error!("Prop entity was deleted or in an invalid state. Ignoring.");
             continue;
         };
+
+        if std::mem::take(&mut shadow.place) {
+            prop_position.0 = shadow.target_position;
+            prop_rotation.0 = shadow.target_rotation;
+        }
 
         let delta_position = shadow.target_position - prop_position.0;
 

@@ -103,15 +103,38 @@ fn set_targets(
         };
         if let Some(HoldPose(pose)) = hold_pose {
             // A pose of the prop's own in the actor's frame: there, unless something stands
-            // between the actor and that place.
+            // between the actor and that place. The way out is to the side first and then
+            // ahead, so a prop with no room ahead (an actor right up against a wall) is drawn
+            // back beside the actor and not into it: into the eye, where the actor is a view.
             let target = actor_transform * *pose;
             shadow.target_rotation = target.rotation;
-            let reach = target.translation - actor_transform.translation;
-            shadow.target_position = match Dir3::new_and_length(reach) {
+            let obstacles = obstacles_but(&config.obstacle_filter, colliders.iter());
+            let ahead = actor_transform.rotation * Vec3::Z * pose.translation.z;
+            let aside = target.translation - ahead - actor_transform.translation;
+            // A ray and the prop's extent, not its shape: beside the actor it may well touch
+            // the wall ahead, which is no reason to keep it from the side.
+            let beside = match Dir3::new_and_length(aside) {
+                Ok((toward, length)) => {
+                    let bounds = prop_collider.aabb(Vec3::ZERO, target.rotation, 0.0);
+                    let far = Vec3::select(toward.cmpgt(Vec3::ZERO), bounds.max, bounds.min);
+                    let extent = far.dot(*toward).max(0.0);
+                    let hit = spatial_query.cast_ray(
+                        actor_transform.translation,
+                        toward,
+                        length + extent,
+                        true,
+                        &obstacles,
+                    );
+                    let free = hit.map_or(length, |hit| (hit.distance - extent).max(0.0));
+                    actor_transform.translation + toward.as_vec3() * free
+                }
+                Err(_) => actor_transform.translation,
+            };
+            shadow.target_position = match Dir3::new_and_length(ahead) {
                 Ok((toward, length)) => {
                     let hit = spatial_query.cast_shape(
                         &prop_collider,
-                        actor_transform.translation,
+                        beside,
                         target.rotation,
                         toward,
                         &ShapeCastConfig {
@@ -119,12 +142,12 @@ fn set_targets(
                             ignore_origin_penetration: true,
                             ..default()
                         },
-                        &obstacles_but(&config.obstacle_filter, colliders.iter()),
+                        &obstacles,
                     );
                     let free = hit.map_or(length, |hit| hit.distance.min(length));
-                    actor_transform.translation + toward.as_vec3() * free
+                    beside + toward.as_vec3() * free
                 }
-                Err(_) => target.translation,
+                Err(_) => beside,
             };
             continue;
         }

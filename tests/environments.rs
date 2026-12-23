@@ -331,6 +331,55 @@ fn a_hold_pose_behind_a_wall_is_held_short() {
     );
 }
 
+/// An actor right up against a wall holds a prop beside itself, never at its own origin (a view's
+/// eye); with a wall at that side too, short of that one.
+#[test]
+fn a_hold_pose_with_no_room_ahead_is_held_beside_the_actor() {
+    // Whether there is a wall at the side, and how far to the side the prop is then.
+    for (side_wall, aside) in [(false, 0.35..0.45), (true, 0.1..0.21)] {
+        let mut app = app();
+        let env = environment(&mut app, far_turned());
+        let hand = actor(&mut app, env, Vec3::new(0.0, 1.0, 0.0));
+        let prop = app
+            .world_mut()
+            .spawn((
+                RigidBody::Dynamic,
+                Collider::cuboid(0.1, 0.1, 0.3),
+                HoldPose(Transform::from_xyz(0.4, 0.0, -0.5)),
+                Transform::from_xyz(0.1, 1.0, 0.3),
+                ChildOf(env),
+            ))
+            .id();
+        // Its near face 0.1 m ahead, nearer than the prop's own half length.
+        app.world_mut().spawn((
+            RigidBody::Static,
+            Collider::cuboid(6.0, 6.0, 0.2),
+            Transform::from_xyz(0.0, 1.0, -0.2),
+            ChildOf(env),
+        ));
+        if side_wall {
+            app.world_mut().spawn((
+                RigidBody::Static,
+                Collider::cuboid(0.2, 6.0, 6.0),
+                Transform::from_xyz(0.35, 1.0, 0.0),
+                ChildOf(env),
+            ));
+        }
+        step(&mut app, 5);
+        app.world_mut()
+            .commands()
+            .entity(hand)
+            .queue(HoldProp(prop));
+        step(&mut app, 120);
+        assert_eq!(state(&app, hand), AvianPickupActorState::Holding(prop));
+        let at = position(&app, prop);
+        assert!(
+            aside.contains(&at.x) && at.z > -0.1 && at.z < 0.3,
+            "a wall at the side {side_wall}: held at {at}"
+        );
+    }
+}
+
 /// A prop let go of weighs what it weighed before it was taken, not the pickup's 1 kg.
 #[test]
 fn a_released_prop_has_its_own_mass_again() {

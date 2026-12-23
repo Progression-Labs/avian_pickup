@@ -42,8 +42,9 @@ pub(crate) struct PrePickupRotation(pub Quat);
 /// a thing by its grip, instead of at a distance ahead of the actor: while held, the prop's
 /// origin is driven to `actor * pose`, rotation and all (no pitch clamp, no preferred distance;
 /// [`PreferredPickupRotation`] is not consulted).\
-/// An obstacle (the actor's `obstacle_filter`) between the actor's origin and that place holds
-/// the prop short of it, on the actor's side.
+/// An obstacle (the actor's `obstacle_filter`) between the actor and that place holds the prop
+/// short of it, on the actor's side: short of the pose's own side when something stands there, and
+/// with no room ahead, beside the actor rather than at its origin.
 #[derive(Debug, Clone, Copy, PartialEq, Component, Default, Reflect)]
 #[reflect(Debug, Component, PartialEq, Default)]
 #[cfg_attr(

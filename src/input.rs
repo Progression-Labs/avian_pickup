@@ -3,9 +3,9 @@
 use bevy_platform::collections::HashSet;
 
 use crate::{
-    interaction::{HoldError, ShadowParams},
+    interaction::{HoldError, ShadowParams, let_go},
     prelude::*,
-    verb::{SetVerb, Verb},
+    verb::{Dropping, SetVerb, Verb},
 };
 
 pub(super) mod prelude {
@@ -61,7 +61,8 @@ impl AvianPickupAction {
 /// already chosen what is taken (a focus, a touch, an NPC's plan) and only wants it held.
 ///
 /// The prop must be a dynamic rigid body in the actor's environment that nobody holds, and
-/// the actor must hold nothing; otherwise nothing happens and the log says why.
+/// the actor must hold nothing, or have been told to let go of it ([`ReleaseProp`], in the same
+/// flush too: that drop is then done at once); otherwise nothing happens and the log says why.
 ///
 /// ```
 /// # use avian_pickup::prelude::*;
@@ -88,15 +89,20 @@ impl EntityCommand for HoldProp {
 fn hold_prop(
     In((actor, prop)): In<(Entity, Entity)>,
     mut commands: Commands,
-    mut q_actor: Query<(&AvianPickupActorState, &mut Cooldown), With<AvianPickupActor>>,
+    mut q_actor: Query<
+        (&mut AvianPickupActorState, &mut Cooldown, Option<&Dropping>),
+        With<AvianPickupActor>,
+    >,
     q_prop: Query<(&RigidBody, Has<HeldProp>)>,
+    mut q_moving: Query<(&mut LinearVelocity, &mut AngularVelocity)>,
+    mut w_drop_event: MessageWriter<PropDropped>,
     environments: PhysicsEnvironmentLookup,
 ) {
-    let Ok((state, mut cooldown)) = q_actor.get_mut(actor) else {
+    let Ok((mut state, mut cooldown, dropping)) = q_actor.get_mut(actor) else {
         error!("`HoldProp` was queued on {actor}, which is no `AvianPickupActor`. Ignoring.");
         return;
     };
-    if state.is_holding() {
+    if state.is_holding() && dropping.is_none() {
         warn!("`HoldProp`: {actor} already holds something. Ignoring.");
         return;
     }
@@ -115,6 +121,18 @@ fn hold_prop(
     if environment.is_none() || environment != environments.environment_of(prop) {
         error!("`HoldProp`: {actor} and {prop} are not in one `PhysicsEnvironment`. Ignoring.");
         return;
+    }
+    // A drop still waiting for the next physics step is over before the hold begins, which takes
+    // its `Dropping` off.
+    if let Some(drop) = dropping {
+        let_go(
+            actor,
+            drop,
+            &mut state,
+            &mut cooldown,
+            &mut q_moving,
+            &mut w_drop_event,
+        );
     }
     cooldown.hold();
     commands.entity(actor).queue(SetVerb::new(Verb::Hold(prop)));

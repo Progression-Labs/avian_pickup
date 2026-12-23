@@ -258,6 +258,48 @@ fn a_named_prop_is_held_at_its_pose_and_released() {
     );
 }
 
+/// Let go of one prop and told to hold another in the same breath, an actor does both: the first
+/// is dropped (once, at its own mass), the second held.
+#[test]
+fn one_prop_is_let_go_of_for_another_at_once() {
+    let mut app = app();
+    let env = environment(&mut app, far_turned());
+    let hand = actor(&mut app, env, Vec3::new(0.0, 1.0, 0.0));
+    let first = crate_at(&mut app, env, Vec3::new(0.3, 0.6, -1.0));
+    let second = crate_at(&mut app, env, Vec3::new(-0.5, 0.6, -1.0));
+    let pose = Transform::from_xyz(0.1, -0.2, -0.6);
+    for prop in [first, second] {
+        app.world_mut().entity_mut(prop).insert(HoldPose(pose));
+    }
+    step(&mut app, 5);
+    app.world_mut()
+        .commands()
+        .entity(hand)
+        .queue(HoldProp(first));
+    step(&mut app, 60);
+    assert_eq!(state(&app, hand), AvianPickupActorState::Holding(first));
+
+    app.world_mut()
+        .commands()
+        .entity(hand)
+        .queue(ReleaseProp)
+        .queue(HoldProp(second));
+    step(&mut app, 90);
+    assert_eq!(state(&app, hand), AvianPickupActorState::Holding(second));
+    assert!(app.world().get::<HeldProp>(second).is_some());
+    assert!(app.world().get::<HeldProp>(first).is_none());
+    let at = position(&app, second);
+    assert!(at.distance(Vec3::new(0.1, 0.8, -0.6)) < 0.05, "at {at}");
+    assert_eq!(
+        app.world().resource::<Dropped>().0.as_slice(),
+        [PropDropped {
+            prop: first,
+            actor: hand,
+            forced: false
+        }]
+    );
+}
+
 /// A wall between the actor and a prop's `HoldPose` holds the prop on the actor's side.
 #[test]
 fn a_hold_pose_behind_a_wall_is_held_short() {

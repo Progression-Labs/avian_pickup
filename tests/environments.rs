@@ -365,7 +365,8 @@ fn a_hold_pose_behind_a_wall_is_held_short() {
 }
 
 /// An actor right up against a wall holds a prop beside itself, never at its own origin (a view's
-/// eye); with a wall at that side too, short of that one.
+/// eye), and drawn back from the wall, never pressed into it; with a wall at that side too, short
+/// of that one.
 #[test]
 fn a_hold_pose_with_no_room_ahead_is_held_beside_the_actor() {
     // Whether there is a wall at the side, and how far to the side the prop is then.
@@ -404,11 +405,15 @@ fn a_hold_pose_with_no_room_ahead_is_held_beside_the_actor() {
             .entity(hand)
             .queue(HoldProp(prop));
         step(&mut app, 120);
+        // Put there outright too: pressed into the wall, the solver would only push it out again.
+        app.world_mut().get_mut::<HoldAtOnce>(prop).unwrap().0 = true;
+        step(&mut app, 1);
         assert_eq!(state(&app, hand), AvianPickupActorState::Holding(prop));
         let at = position(&app, prop);
         assert!(
-            aside.contains(&at.x) && at.z > -0.1 && at.z < 0.3,
-            "a wall at the side {side_wall}: held at {at}"
+            aside.contains(&at.x) && at.z > 0.047 && at.z < 0.1,
+            "a wall at the side {side_wall}: out of the wall ahead by its own half length, not at \
+             {at}"
         );
     }
 }

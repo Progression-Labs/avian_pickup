@@ -48,6 +48,9 @@ fn hold_at_once(
     }
 }
 
+/// A cast that gets no further than this (m) started touching what it hit.
+const TOUCHING: f32 = 1.0e-4;
+
 /// CGrabController::UpdateObject
 fn set_targets(
     mut commands: Commands,
@@ -169,19 +172,34 @@ fn set_targets(
             };
             shadow.target_position = match Dir3::new_and_length(ahead) {
                 Ok((toward, length)) => {
-                    let hit = spatial_query.cast_shape(
-                        &prop_collider,
-                        beside,
-                        target.rotation,
-                        toward,
-                        &ShapeCastConfig {
-                            max_distance: length,
-                            ignore_origin_penetration: true,
-                            ..default()
-                        },
-                        &obstacles,
-                    );
-                    let free = hit.map_or(length, |hit| hit.distance.min(length));
+                    let room = |from: Vec3, length: f32| {
+                        let hit = spatial_query.cast_shape(
+                            &prop_collider,
+                            from,
+                            target.rotation,
+                            toward,
+                            &ShapeCastConfig {
+                                max_distance: length,
+                                ignore_origin_penetration: true,
+                                ..default()
+                            },
+                            &obstacles,
+                        );
+                        hit.map_or(length, |hit| hit.distance.min(length))
+                    };
+                    let mut free = room(beside, length);
+                    if free <= TOUCHING {
+                        // In what is ahead already, for as far as it reaches ahead of the actor:
+                        // held there it is pressed into it. Back out of it, by no more than that
+                        // reach, unless there is no room behind either.
+                        let bounds = prop_collider.aabb(Vec3::ZERO, target.rotation, 0.0);
+                        let far = Vec3::select(toward.cmpgt(Vec3::ZERO), bounds.max, bounds.min);
+                        let reach = far.dot(*toward).max(0.0);
+                        let on = room(beside - *toward * reach, reach);
+                        if on > TOUCHING {
+                            free = on - reach;
+                        }
+                    }
                     beside + toward.as_vec3() * free
                 }
                 Err(_) => beside,
